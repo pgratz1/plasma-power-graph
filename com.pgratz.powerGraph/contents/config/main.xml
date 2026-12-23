@@ -26,5 +26,17 @@
     <entry name="showStatsTable" type="Bool">
         <default>true</default>
     </entry>
+    <entry name="annotateProcesses" type="Bool">
+        <default>true</default>
+    </entry>
+    <entry name="logToDisk" type="Bool">
+        <default>true</default>
+    </entry>
+    <entry name="showTimeEstimate" type="Bool">
+        <default>true</default>
+    </entry>
+    <entry name="estimateWindowMinutes" type="Int">
+        <default>5</default>
+    </entry>
     </group>
 </kcfg>

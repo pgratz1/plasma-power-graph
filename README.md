@@ -10,7 +10,20 @@ scrollable graph (watt gridlines including negative charging values, time
 axis) and a stats bar showing current / average / min / max power over the
 retained history (~2 hours at the default 2 s polling interval). Values are
 signed throughout: Min is the deepest charging power and Average is the net
-drain.
+drain. Hovering the graph shows a crosshair and a tooltip with the sample's
+time, wattage, system CPU load and the top three CPU consumers over that
+sample interval, as a hint to what drove the power draw.
+
+Optional extras, all on by default:
+
+- **Time to empty / full** under the wattage, from a moving average of the
+  last few minutes (cut off at the last plug/unplug) and the battery's
+  `energy_now` / `energy_full`. Charging estimates allow for the slower
+  constant-voltage tail near full.
+- **Process annotation**: each sample records the top CPU processes since the
+  previous sample (shown in the hover tooltip and in the CSV log).
+- **CSV log**: samples are appended once a minute to
+  `~/.local/share/powerGraph/power-YYYY-MM-DD.csv`.
 
 ## Requirements
 
@@ -30,8 +43,9 @@ Then add the **Power Graph** widget to a panel.
 ## Configuration
 
 Right-click the widget → *Configure…* to set the update interval, panel
-history length, bold text, the charging ⚡ indicator, and the history
-window's stats bar.
+history length, bold text, the charging ⚡ indicator, the history window's
+stats bar, process annotation, CSV logging, the time estimate and the length
+of its averaging window.
 
 ## Development
 

@@ -15,6 +15,11 @@ Window {
     // Height reserved under the plot for the time-axis labels
     readonly property int xLabelSpace: 20
 
+    // Sample under the pointer (-1 when not hovering) and the pointer's y in
+    // viewport coordinates, used to place the tooltip
+    property int hoverIndex: -1
+    property real hoverY: 0
+
     readonly property real peakW: {
         var h = hist
         if (h.length === 0) return 0
@@ -65,6 +70,55 @@ Window {
         return i18n("%1 W", v.toFixed(1))
     }
 
+    // Recompute the hovered sample from the pointer position. Also called
+    // when the content scrolls under a stationary pointer (new samples while
+    // following, or the user dragging), so the crosshair never drifts.
+    function updateHover() {
+        var h = hist
+        if (!hover.hovered || h.length === 0) {
+            hoverIndex = -1
+        } else {
+            var idx = Math.round((hover.point.position.x + flick.contentX) / pxPerSample)
+            hoverIndex = Math.max(0, Math.min(h.length - 1, idx))
+            hoverY = hover.point.position.y
+        }
+        dataCanvas.requestPaint()
+    }
+
+    function esc(str) {
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    }
+
+    // Rich-text body of the hover tooltip: time + watts, then the top CPU
+    // consumers of that sample interval, then the previous sample's top
+    // process when it differs — battery readings are firmware-smoothed and
+    // lag a CPU burst by a sample or so, so the culprit often sits one
+    // sample to the left of the spike.
+    function tooltipHtml(idx) {
+        var h = hist
+        if (idx < 0 || idx >= h.length) return ""
+        var e = h[idx]
+        var html = "<b>" + Qt.formatTime(new Date(e.t), "hh:mm:ss")
+                 + "&nbsp;&nbsp;" + esc(fmtWatts(e.w)) + "</b>"
+        var procs = e.p || []
+        if (procs.length > 0) {
+            html += "<table cellspacing='0' cellpadding='0'>"
+            html += "<tr><td colspan='2'>" + esc(i18n("CPU load: %1 cores", (e.u || 0).toFixed(1))) + "</td></tr>"
+            for (var i = 0; i < procs.length; i++) {
+                html += "<tr><td>" + esc(procs[i].n) + "&nbsp;&nbsp;&nbsp;</td>"
+                      + "<td align='right'>" + Math.round(procs[i].c * 100) + "&nbsp;%</td></tr>"
+            }
+            html += "</table>"
+        }
+        if (idx > 0) {
+            var pp = h[idx - 1].p || []
+            if (pp.length > 0 && (procs.length === 0 || pp[0].n !== procs[0].n)) {
+                html += "<i>" + esc(i18n("before: %1", pp[0].n + " " + Math.round(pp[0].c * 100) + " %")) + "</i>"
+            }
+        }
+        return html
+    }
+
     title: i18n("Power Consumption History")
     width: 800
     height: 400
@@ -86,7 +140,7 @@ Window {
         if (flick.follow) {
             flick.contentX = Math.max(0, flick.contentWidth - flick.width)
         }
-        dataCanvas.requestPaint()
+        updateHover()   // repaints dataCanvas
         yAxisCanvas.requestPaint()
     }
 
@@ -120,6 +174,19 @@ Window {
             QQC2.Label { text: i18n("Average: %1", win.fmtWatts(win.avgW)) }
             QQC2.Label { text: i18n("Min: %1", win.fmtWatts(win.minW)) }
             QQC2.Label { text: i18n("Max: %1", win.fmtWatts(win.peakW)) }
+            QQC2.Label {
+                visible: win.widgetRoot ? win.widgetRoot.timeEstimateSec >= 0 : false
+                text: win.widgetRoot ? win.widgetRoot.timeEstimateLabel : ""
+            }
+            QQC2.Label {
+                visible: win.widgetRoot ? win.widgetRoot.timeEstimateSec >= 0 : false
+                opacity: 0.6
+                text: win.widgetRoot
+                      ? i18n("(%1 avg over %2 min)",
+                             win.fmtWatts(Math.abs(win.widgetRoot.estimateAvgW)),
+                             win.widgetRoot.estimateWindowMinutes)
+                      : ""
+            }
             Item { Layout.fillWidth: true }
             QQC2.Label {
                 opacity: 0.6
@@ -241,6 +308,22 @@ Window {
                         ctx.lineWidth = 1.5
                         ctx.stroke()
 
+                        // hover crosshair and marker on the hovered sample
+                        var hi = win.hoverIndex
+                        if (hi >= first && hi <= last) {
+                            var hx = hi * px - offset
+                            ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, 0.4)
+                            ctx.lineWidth = 1
+                            ctx.beginPath()
+                            ctx.moveTo(hx, 0)
+                            ctx.lineTo(hx, plotH)
+                            ctx.stroke()
+                            ctx.fillStyle = hc
+                            ctx.beginPath()
+                            ctx.arc(hx, win.yFor(h[hi].w, plotH), 3, 0, 2 * Math.PI)
+                            ctx.fill()
+                        }
+
                         // time labels from the sample timestamps
                         var stride = Math.max(1, Math.round(120 / px))
                         var spanMs = h[h.length - 1].t - h[0].t
@@ -269,10 +352,47 @@ Window {
                     property bool follow: true
                     onContentXChanged: {
                         follow = contentX >= contentWidth - width - 2
-                        dataCanvas.requestPaint()
+                        win.updateHover()   // repaints dataCanvas
                     }
 
                     QQC2.ScrollBar.horizontal: hScrollBar
+                }
+
+                // A handler rather than a hover-enabled MouseArea so it
+                // composes with the Flickable's drag instead of stealing it
+                HoverHandler {
+                    id: hover
+                    onPointChanged: win.updateHover()
+                    onHoveredChanged: win.updateHover()
+                }
+
+                // Tooltip for the hovered sample; sits to the right of the
+                // crosshair and flips left near the viewport edge
+                Rectangle {
+                    id: hoverTip
+                    visible: win.hoverIndex >= 0 && win.hoverIndex < win.hist.length
+                    readonly property real anchorX: win.hoverIndex * win.pxPerSample - flick.contentX
+                    readonly property int pad: Kirigami.Units.smallSpacing * 2
+                    x: anchorX + 12 + width > parent.width
+                       ? Math.max(0, anchorX - 12 - width)
+                       : anchorX + 12
+                    y: Math.max(0, Math.min(parent.height - height, win.hoverY - height / 2))
+                    width: tipLabel.implicitWidth + 2 * pad
+                    height: tipLabel.implicitHeight + 2 * pad
+                    radius: 3
+                    color: Kirigami.Theme.backgroundColor
+                    border.width: 1
+                    border.color: Qt.rgba(Kirigami.Theme.textColor.r,
+                                          Kirigami.Theme.textColor.g,
+                                          Kirigami.Theme.textColor.b, 0.3)
+
+                    QQC2.Label {
+                        id: tipLabel
+                        x: hoverTip.pad
+                        y: hoverTip.pad
+                        textFormat: Text.RichText
+                        text: win.tooltipHtml(win.hoverIndex)
+                    }
                 }
             }
         }

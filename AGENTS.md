@@ -12,15 +12,18 @@ This file contains essential information for automating tasks in the Power Graph
 
 ## Key Files
 1. **main.qml** (`com.pgratz.powerGraph/contents/ui/main.qml`): Main widget implementation with:
-   - Two DataSource objects for power reading and charging status
+   - Four polling DataSource objects: power, charging status, battery energy (`energy_now`/`energy_full`), top CPU processes (`/proc/*/stat` diffed in JS); plus a one-shot DataSource that appends the CSV log
+   - All sysfs commands share the `findBattery` shell prefix, which locates the battery directory at run time
+   - Time-to-empty / time-to-full estimate from a moving average cut off at the last status change
    - Canvas-based graph rendering
-   - Overlaid text label showing current watts (clamped + Text.Fit so the ⚡ suffix can't overflow)
-   - `fullHistory` buffer of `{t, w}` samples (cap: `fullHistoryMax`) feeding the history window
+   - Overlaid text label showing current watts, with the compact time estimate on a second line (clamped + Text.Fit; TextMetrics give the natural sizes to avoid a binding loop)
+   - `fullHistory` buffer of `{t, w, p, u}` samples (cap: `fullHistoryMax`) feeding the history window; `p` = top processes, `u` = CPU load in cores
    - MouseArea + lazy Loader that opens HistoryWindow.qml on click
 
 2. **HistoryWindow.qml** (`com.pgratz.powerGraph/contents/ui/HistoryWindow.qml`): Plain QtQuick Window with:
-   - Stats bar (current/average/min/max watts, toggled by showStatsTable)
+   - Stats bar (current/average/min/max watts, toggled by showStatsTable) plus the time estimate and its averaging basis
    - Horizontally scrollable graph with watt gridlines and time-axis labels
+   - HoverHandler-driven crosshair and rich-text tooltip (time, watts, CPU load, top processes, previous sample's top process when different)
    - Auto-follows newest data unless the user scrolled back
    - Persists its size to windowWidth/windowHeight config keys on close
 
@@ -30,6 +33,8 @@ This file contains essential information for automating tasks in the Power Graph
    - Bold text toggle
    - Charging status indicator
    - Stats bar toggle for the history window
+   - Process annotation, CSV logging and time estimate toggles
+   - Averaging window for the time estimate (minutes)
 
 4. **main.xml** (`com.pgratz.powerGraph/contents/config/main.xml`): Configuration schema defining:
    - updateInterval (Double, default: 2.0)
@@ -38,6 +43,10 @@ This file contains essential information for automating tasks in the Power Graph
    - showChargingStatus (Bool, default: true)
    - windowWidth / windowHeight (Int, defaults: 800/400) - history window size
    - showStatsTable (Bool, default: true) - stats bar in history window
+   - annotateProcesses (Bool, default: true) - record top CPU processes per sample
+   - logToDisk (Bool, default: true) - append samples to ~/.local/share/powerGraph/power-YYYY-MM-DD.csv
+   - showTimeEstimate (Bool, default: true) - time to empty/full under the wattage
+   - estimateWindowMinutes (Int, default: 5) - averaging window for the estimate
 
 ## Installation and Development Commands
 - Install widget:
