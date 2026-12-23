@@ -15,8 +15,8 @@ drain.
 ## Requirements
 
 - KDE Plasma 6 / Qt 6
-- A battery exposing `/sys/class/power_supply/BAT0/` (`power_now`, or
-  `current_now` + `voltage_now`)
+- A battery under `/sys/class/power_supply/` (any name: `BAT0`, `BAT1`,
+  `qcom-battmgr-bat`, ...) exposing `power_now`, or `current_now` + `voltage_now`
 
 ## Install
 

@@ -37,17 +37,25 @@ PlasmoidItem {
 
     // Keep the source permanently connected; the DataSource's own interval
     // property re-runs the command automatically — no disconnect/reconnect needed.
-    readonly property string powerCmd: "bash -c 'f=/sys/class/power_supply/BAT0/power_now; " +
+    // Shell prefix shared by the commands below: sets $d to the first
+    // power supply of type Battery that is not a peripheral (scope=Device),
+    // so BAT0, BAT1, qcom-battmgr-bat etc. all work. Exits 1 if none exists.
+    readonly property string findBattery: "d=; for p in /sys/class/power_supply/*; do " +
+        "[ \"$(cat \"$p/type\" 2>/dev/null)\" = Battery ] && " +
+        "[ \"$(cat \"$p/scope\" 2>/dev/null)\" != Device ] && { d=$p; break; }; done; " +
+        "[ -n \"$d\" ] || exit 1; "
+
+    readonly property string powerCmd: "bash -c '" + findBattery + "f=$d/power_now; " +
         "if [ -r \"$f\" ] && [ -s \"$f\" ]; then " +
         "  awk \"{printf \\\"%.1f\\\", \\$1/1000000}\" \"$f\"; " +
         "else " +
         "  awk \"BEGIN{printf \\\"%.1f\\\", (" +
-        "$(cat /sys/class/power_supply/BAT0/current_now) * " +
-        "$(cat /sys/class/power_supply/BAT0/voltage_now)" +
+        "$(cat \"$d/current_now\") * " +
+        "$(cat \"$d/voltage_now\")" +
         ") / 1000000000000}\"; " +
         "fi'"
 
-    readonly property string statusCmd: "cat /sys/class/power_supply/BAT0/status"
+    readonly property string statusCmd: "bash -c '" + findBattery + "cat \"$d/status\"'"
 
     PlasmaSupport.DataSource {
         id: powerRunner

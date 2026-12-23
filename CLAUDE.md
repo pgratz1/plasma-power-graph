@@ -38,9 +38,9 @@ Instead, use the executable `DataSource` with `engine: "executable"` and a `conn
 watts = (current_now × voltage_now) / 10^12
 ```
 
-With a fallback to `power_now / 1,000,000` when that sysfs file exists. Both files are under `/sys/class/power_supply/BAT0/`.
+With a fallback to `power_now / 1,000,000` when that sysfs file exists. Both files are under the battery's `/sys/class/power_supply/<name>/` directory. The name is not hardcoded: the `findBattery` shell prefix picks the first entry whose `type` is `Battery` and whose `scope` is not `Device` (peripherals such as mice), so `BAT0`, `BAT1` and `qcom-battmgr-bat` all work.
 
-**Sign convention: discharge positive, charge negative.** The sysfs reading supplies only the magnitude (`Math.abs()` at ingestion — `current_now` is signed on some drivers and unsigned on others); the sign comes solely from `/sys/class/power_supply/BAT0/status` (`Charging` → negative, everything else → positive). Because the sign depends on it, the status DataSource is always connected — the `showChargingStatus` config gates only the ⚡ label suffix. Power samples are dropped until the first status sample arrives (`statusKnown`) so the first plotted points can't be mis-signed.
+**Sign convention: discharge positive, charge negative.** The sysfs reading supplies only the magnitude (`Math.abs()` at ingestion — `current_now` is signed on some drivers and unsigned on others); the sign comes solely from the battery's `status` file (`Charging` → negative, everything else → positive). Because the sign depends on it, the status DataSource is always connected — the `showChargingStatus` config gates only the ⚡ label suffix. Power samples are dropped until the first status sample arrives (`statusKnown`) so the first plotted points can't be mis-signed.
 
 ## Architecture
 
